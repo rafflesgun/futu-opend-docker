@@ -70,6 +70,11 @@ Primary gateway configuration for `futu-opend`.
 - listen addresses and ports for TCP, REST, and gRPC
 - logging and language settings
 
+The example stack leaves REST on plain HTTP, so it does not pass
+`--rest-keys-file`. Native REST key authentication requires both
+`--rest-tls-cert` and `--rest-tls-key`; configure and mount those files before
+enabling REST key authentication.
+
 Mounted in compose as `/etc/futu-opend/futu-opend.toml`.
 
 ### `examples/futu-mcp.toml`
@@ -91,9 +96,9 @@ Hashed key records and scope mapping for `futu-mcp`.
 Clients send a plaintext bearer token. `futu-mcp` hashes the presented
 token and compares it with the stored `hash` entries in this file.
 
-Compose mounts the file into both containers. The active auth check is
-part of the MCP service flow, and the current `opend` entrypoint also
-expects `/etc/futu-opend/keys.json` to exist before startup.
+Compose mounts the file into the container for the MCP auth flow. The
+combined `both` startup path requires `/etc/futu-opend/keys.json` for MCP;
+OpenD REST key authentication is separate and requires native REST TLS.
 
 ## Runtime usage
 

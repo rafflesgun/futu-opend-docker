@@ -1,0 +1,60 @@
+# ====================================================================
+# Moomoo OpenD — Docker Compose for arm64 (Pi4 / Apple Silicon)
+# ====================================================================
+# Usage:
+#   cp .env.example .env          # Edit with your credentials
+#   docker compose build           # Build the image (first time)
+#   docker compose up -d           # Start container
+#   docker compose logs -f         # Watch startup / login prompts
+# ====================================================================
+
+services:
+  moomoo-opend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Which OpenD version to download from Futu's servers
+        # Check https://www.moomoo.com/download/OpenAPI for latest
+        FUTU_OPEND_VER: ${FUTU_OPEND_VER:-10.6.6608}
+    image: moomoo-opend-arm64:${FUTU_OPEND_VER:-10.6.6608}
+    container_name: moomoo-opend
+
+    # Use host networking so the MCP/server on the same machine
+    # can reach OpenD at localhost:11111 without Docker bridge gymnastics
+    network_mode: host
+
+    restart: unless-stopped
+
+    # QEMU x86_64 emulation is CPU-intensive on Pi4.
+    # Limit to 1.5 cores so it doesn't starve other services.
+    # Adjust in .env: COMPOSE_CPU_LIMIT="1.0" | "2.0"
+    deploy:
+      resources:
+        limits:
+          cpus: ${COMPOSE_CPU_LIMIT:-1.5}
+
+    env_file: .env
+
+    volumes:
+      # Persistent login session — avoids SMS re-verification on restart
+      - moomoo_opend_data:/home/moomoo/.com.moomoo.OpenD
+
+      # RSA private key (PKCS#1) — REQUIRED if listening on 0.0.0.0
+      # Path inside container is /.futu/futu.pem by default
+      # If FUTU_OPEND_RSA_FILE_PATH is set to a different path, adjust here
+      - ${FUTU_OPEND_RSA_KEY_PATH:-./futu.pem}:/.futu/futu.pem:ro
+
+      # Optional: override config file
+      # - ./FutuOpenD.xml:/opt/moomoo-opend/FutuOpenD.xml:ro
+
+    # Health check — container marked healthy once OpenD process is running
+    healthcheck:
+      test: ["CMD", "pgrep", "-f", "/opt/moomoo-opend/"]
+      interval: 30s
+      timeout: 30s
+      retries: 3
+      start_period: 180s
+
+volumes:
+  moomoo_opend_data:

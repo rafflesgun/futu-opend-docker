@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-ARG FUTU_OPEND_RS_VER=1.4.73
+ARG FUTU_OPEND_RS_VER=1.4.107
 #ARG FUTU_OPEND_RS_VER=latest
 
 FROM debian:bookworm-slim AS build
@@ -20,7 +20,7 @@ RUN /usr/local/bin/download-futu-opend-rs.sh
 
 FROM debian:trixie-slim AS final
 
-ARG FUTU_OPEND_RS_VER=1.4.73
+ARG FUTU_OPEND_RS_VER=1.4.107
 #ARG FUTU_OPEND_RS_VER=latest
 
 RUN apt-get update && \
