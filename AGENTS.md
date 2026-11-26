@@ -68,7 +68,7 @@ with mounted examples and nanobot integration assets.
 - **Combined default startup**: the image default entrypoint starts
   `futu-opend` first, then starts `futu-mcp` after the health endpoint is
   ready
-- **Healthcheck**: Compose probes `https://127.0.0.1:22222/readyz` with
+- **Healthcheck**: Compose probes `https://127.0.0.1:22222/health` with
   `curl -k` on the single combined container
 - **Shared logs/state**: Named volumes back `/var/lib/futu` and `/var/log/futu`
 

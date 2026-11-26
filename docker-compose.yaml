@@ -28,7 +28,7 @@ services:
       - "33333:33333"
       - "38765:38765"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsSk \"https://127.0.0.1:$${OPEND_REST_PORT:-22222}/readyz\" || { [ -n \"$${FUTU_MCP_API_KEY:-}\" ] && curl -fsSk -H \"Authorization: Bearer $${FUTU_MCP_API_KEY}\" \"https://127.0.0.1:$${OPEND_REST_PORT:-22222}/readyz\"; }"]
+      test: ["CMD-SHELL", "curl -fsSk \"https://127.0.0.1:$${OPEND_REST_PORT:-22222}/health\" || { [ -n \"$${FUTU_MCP_API_KEY:-}\" ] && curl -fsSk -H \"Authorization: Bearer $${FUTU_MCP_API_KEY}\" \"https://127.0.0.1:$${OPEND_REST_PORT:-22222}/health\"; }"]
       interval: 30s
       timeout: 3s
       retries: 3

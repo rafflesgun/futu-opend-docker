@@ -135,7 +135,7 @@ docker run --rm \
 ```
 
 This default startup path launches `futu-opend` first, waits for
-`https://127.0.0.1:22222/readyz` (with `curl -k`, because the certificate
+`https://127.0.0.1:22222/health` (with `curl -k`, because the certificate
 is self-signed), then starts `futu-mcp`.
 
 You can override the default mode by passing a command argument:
@@ -257,8 +257,9 @@ container serves REST over HTTPS with Bearer-token auth:
 - `FUTU_REST_TLS_SAN` overrides the certificate SAN (default
   `DNS:localhost,IP:127.0.0.1`). Add your host name if you call the API
   from another machine without disabling verification.
-- `OPEND_HEALTH_URL` overrides the readiness probe. The default is
-  `https://127.0.0.1:22222/readyz`.
+- `OPEND_HEALTH_URL` overrides the startup health probe. The default is
+  `https://127.0.0.1:22222/health`. Set it to `/readyz` when strict stock-list
+  readiness is required.
 
 ```bash
 curl -k -H "Authorization: Bearer fc_replace_me" \
