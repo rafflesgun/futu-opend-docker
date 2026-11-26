@@ -1,13 +1,35 @@
 #!/bin/sh
 set -eu
 
+# The daemon fails closed on an empty upstream setting ("invalid proxy URL"),
+# so a blank compose passthrough must become "unset" before exec.
+[ -n "${FUTU_UPSTREAM_PROXY:-}" ] || unset FUTU_UPSTREAM_PROXY
+[ -n "${FUTU_UPSTREAM_CA_FILE:-}" ] || unset FUTU_UPSTREAM_CA_FILE
+
 OPEND_CONFIG_PATH=/etc/futu-opend/futu-opend.toml
 MCP_CONFIG_PATH=/etc/futu-opend/futu-mcp.toml
 KEYS_PATH=/etc/futu-opend/keys.json
 AUDIT_LOG_PATH=/root/.futu-opend-rs/Log/
-OPEND_HEALTH_URL=http://127.0.0.1:22222/health
+OPEND_REST_PORT=${OPEND_REST_PORT:-22222}
+OPEND_HEALTH_URL=${OPEND_HEALTH_URL:-https://127.0.0.1:${OPEND_REST_PORT}/readyz}
 OPEND_HEALTH_RETRIES=15
 OPEND_HEALTH_DELAY=5
+
+. /usr/local/bin/rest-auth.sh
+
+opend_health_ok() {
+  if curl -fsSk "$OPEND_HEALTH_URL" >/dev/null 2>&1; then
+    return 0
+  fi
+
+  # Newer builds may gate the readiness endpoint behind the API key.
+  if [ -n "${FUTU_MCP_API_KEY:-}" ]; then
+    curl -fsSk -H "Authorization: Bearer $FUTU_MCP_API_KEY" \
+      "$OPEND_HEALTH_URL" >/dev/null 2>&1
+  else
+    return 1
+  fi
+}
 
 validate_opend_inputs() {
   if [ ! -f "$OPEND_CONFIG_PATH" ]; then
@@ -47,7 +69,17 @@ terminate_children() {
 
 run_opend() {
   validate_opend_inputs
-  set -- /usr/local/bin/futu-opend --config "$OPEND_CONFIG_PATH" --grpc-keys-file "$KEYS_PATH" --ws-keys-file "$KEYS_PATH" --tz "Asia/Kuala_Lumpur" --allow-tcp-unauthenticated --audit-log "$AUDIT_LOG_PATH"
+  prepare_rest_auth
+  set -- /usr/local/bin/futu-opend \
+    --config "$OPEND_CONFIG_PATH" \
+    --rest-keys-file "$REST_KEYS_PATH" \
+    --rest-tls-cert "$REST_TLS_CERT" \
+    --rest-tls-key "$REST_TLS_KEY" \
+    --grpc-keys-file "$KEYS_PATH" \
+    --ws-keys-file "$KEYS_PATH" \
+    --tz "Asia/Kuala_Lumpur" \
+    --allow-tcp-unauthenticated \
+    --audit-log "$AUDIT_LOG_PATH"
 
   if [ -n "${FUTU_OPEND_DEVICE_ID:-}" ]; then
     set -- "$@" --device-id "$FUTU_OPEND_DEVICE_ID"
@@ -83,8 +115,18 @@ run_setup() {
 run_both() {
   validate_opend_inputs
   validate_mcp_inputs
+  prepare_rest_auth
 
-  set -- /usr/local/bin/futu-opend --config "$OPEND_CONFIG_PATH" --grpc-keys-file "$KEYS_PATH" --ws-keys-file "$KEYS_PATH" --tz "Asia/Kuala_Lumpur" --allow-tcp-unauthenticated --audit-log "$AUDIT_LOG_PATH"
+  set -- /usr/local/bin/futu-opend \
+    --config "$OPEND_CONFIG_PATH" \
+    --rest-keys-file "$REST_KEYS_PATH" \
+    --rest-tls-cert "$REST_TLS_CERT" \
+    --rest-tls-key "$REST_TLS_KEY" \
+    --grpc-keys-file "$KEYS_PATH" \
+    --ws-keys-file "$KEYS_PATH" \
+    --tz "Asia/Kuala_Lumpur" \
+    --allow-tcp-unauthenticated \
+    --audit-log "$AUDIT_LOG_PATH"
 
   if [ -n "${FUTU_OPEND_DEVICE_ID:-}" ]; then
     set -- "$@" --device-id "$FUTU_OPEND_DEVICE_ID"
@@ -97,7 +139,7 @@ run_both() {
 
   i=0
   while [ "$i" -lt "$OPEND_HEALTH_RETRIES" ]; do
-    if curl -fsS "$OPEND_HEALTH_URL" >/dev/null 2>&1; then
+    if opend_health_ok; then
       break
     fi
 

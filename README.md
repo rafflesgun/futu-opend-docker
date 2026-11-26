@@ -27,7 +27,7 @@ the legacy desktop OpenD distribution.
 
 - `opend` runs the trading gateway and exposes:
   - native TCP on `11111`
-  - REST and health endpoints on `22222`
+  - REST/health over HTTPS on `22222` (Bearer-token auth, self-signed cert)
   - gRPC on `33333`
 - `mcp` runs in the same container and serves HTTP MCP on `38765`
 - the container mounts repo-local config files from `examples/`
@@ -135,7 +135,8 @@ docker run --rm \
 ```
 
 This default startup path launches `futu-opend` first, waits for
-`http://127.0.0.1:22222/health`, then starts `futu-mcp`.
+`https://127.0.0.1:22222/readyz` (with `curl -k`, because the certificate
+is self-signed), then starts `futu-mcp`.
 
 You can override the default mode by passing a command argument:
 
@@ -236,9 +237,94 @@ docker compose ps
 The default stack exposes these ports:
 
 - `11111` for the native OpenD TCP gateway
-- `22222` for the OpenD REST API and health endpoint
+- `22222` for the OpenD REST API and health endpoints over HTTPS
 - `33333` for the OpenD gRPC endpoint
 - `38765` for the MCP HTTP server
+
+## REST authentication and TLS
+
+Upstream v1.5.0 made native TLS mandatory for REST API-key mode, so the
+container serves REST over HTTPS with Bearer-token auth:
+
+- `examples/keys.json` stays a read-only mount. It is copied to
+  `/var/lib/futu/rest-keys/keys.json` on the `futu-state` volume because
+  the daemon locks the file in place (`keys.json.lock`).
+- a self-signed X.509 v3 certificate pair is generated on first start at
+  `/var/lib/futu/tls/rest-cert.pem` and `rest-key.pem`, then reused on
+  later restarts. Mount your own pair at the same paths, or point
+  `FUTU_REST_TLS_CERT` / `FUTU_REST_TLS_KEY` elsewhere, to skip
+  generation.
+- `FUTU_REST_TLS_SAN` overrides the certificate SAN (default
+  `DNS:localhost,IP:127.0.0.1`). Add your host name if you call the API
+  from another machine without disabling verification.
+- `OPEND_HEALTH_URL` overrides the readiness probe. The default is
+  `https://127.0.0.1:22222/readyz`.
+
+```bash
+curl -k -H "Authorization: Bearer fc_replace_me" \
+  https://127.0.0.1:22222/api/global-state
+```
+
+Mutating endpoints require a key with the matching scope; `trade:real`
+is intentionally absent from the example key. The `/livez`, `/health`
+and `/readyz` probes stay unauthenticated so container health checks
+keep working.
+
+## Upstream connectivity
+
+Startup logs in `NetworkUnreachable` / `raw_os_error=Some(101)` for
+`auth.moomoo.com`, or `webtcp_connect_failed` for the site-config fetch,
+mean the container has no route to the upstream hosts. That is a host
+networking problem, not a container configuration problem: DNS still
+resolves (Docker's embedded resolver forwards to the host), so only
+outbound TCP is failing.
+
+Check in this order, on the host that runs the container:
+
+```bash
+# 1. host egress
+curl -sS -o /dev/null -w 'host  %{http_code} via %{remote_ip}\n' \
+  --max-time 8 https://auth.moomoo.com/authority/salt
+
+# 2. container egress with a stock image
+docker run --rm curlimages/curl -sS -o /dev/null \
+  -w 'ctr   %{http_code} via %{remote_ip}\n' \
+  --max-time 8 https://auth.moomoo.com/authority/salt
+
+# 3. what the container thinks its routes and resolvers are
+docker compose exec opend cat /proc/net/route /etc/resolv.conf
+
+# 4. anything rejecting forwarded traffic
+sudo iptables -t nat -S POSTROUTING
+sudo iptables -S OUTPUT | grep -i reject
+```
+
+`400` from `/authority/salt` is a success signal: the request reached the
+server. If the host works but the container does not, look at Docker NAT
+and at host firewalls or VPN kill-switches that `REJECT` with
+`icmp-net-unreachable`, which surfaces as `ENETUNREACH` on every attempt.
+If neither works, the host has no egress to those addresses and you need
+a proxy.
+
+Route upstream traffic through an HTTP proxy by exporting the variable
+before `docker compose up` (or put it in `.env`):
+
+```bash
+FUTU_UPSTREAM_PROXY=http://user:pass@proxy.example.com:3128 \
+  docker compose up -d
+```
+
+Constraints from upstream, all of which fail closed:
+
+- only `http://` is accepted; percent-encode proxy credentials
+- HTTPS, WebTCP and backend TCP all use `CONNECT`, and a refused CONNECT
+  never falls back to a direct connection
+- the setting freezes on first use, so restart after changing it
+- an empty value is rejected, so the entrypoints unset
+  `FUTU_UPSTREAM_PROXY` / `FUTU_UPSTREAM_CA_FILE` when they are blank
+
+`FUTU_UPSTREAM_CA_FILE` appends a trusted PEM bundle for upstream TLS
+when the proxy intercepts certificates.
 
 ## Python sample usage
 

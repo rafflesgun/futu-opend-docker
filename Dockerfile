@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-ARG FUTU_OPEND_RS_VER=1.4.107
+ARG FUTU_OPEND_RS_VER=1.9.12
 #ARG FUTU_OPEND_RS_VER=latest
 
 FROM debian:bookworm-slim AS build
@@ -20,17 +20,18 @@ RUN /usr/local/bin/download-futu-opend-rs.sh
 
 FROM debian:trixie-slim AS final
 
-ARG FUTU_OPEND_RS_VER=1.4.107
+ARG FUTU_OPEND_RS_VER=1.9.12
 #ARG FUTU_OPEND_RS_VER=latest
 
 RUN apt-get update && \
-    apt-get install --no-install-recommends -y ca-certificates curl libdbus-1-3 && \
+    apt-get install --no-install-recommends -y ca-certificates curl libdbus-1-3 openssl && \
     rm -rf /var/lib/apt/lists/* && \
     install -d -m 0755 /etc/futu-opend /var/lib/futu /var/log/futu
 
 COPY --from=build /tmp/futu-opend-rs-${FUTU_OPEND_RS_VER}/futu-opend /usr/local/bin/futu-opend
 COPY --from=build /tmp/futu-opend-rs-${FUTU_OPEND_RS_VER}/futu-mcp /usr/local/bin/futu-mcp
 COPY --from=build /tmp/futu-opend-rs-${FUTU_OPEND_RS_VER}/futucli /usr/local/bin/futucli
+COPY --chmod=0755 script/rest-auth.sh /usr/local/bin/rest-auth.sh
 COPY --chmod=0755 script/entrypoint-opend.sh /usr/local/bin/entrypoint-opend.sh
 COPY --chmod=0755 script/entrypoint-mcp.sh /usr/local/bin/entrypoint-mcp.sh
 COPY --chmod=0755 script/entrypoint-all.sh /usr/local/bin/entrypoint-all.sh

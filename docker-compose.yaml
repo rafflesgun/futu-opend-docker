@@ -3,12 +3,19 @@ services:
     build:
       context: .
       args:
-        FUTU_OPEND_RS_VER: 1.4.62
+        FUTU_OPEND_RS_VER: 1.9.12
     image: futu-opend-rs:local
     container_name: futu-opend
     restart: unless-stopped
     environment:
       FUTU_MCP_API_KEY: ${FUTU_MCP_API_KEY:-fc_replace_me}
+      # Must match rest_port in examples/futu-opend.toml
+      OPEND_REST_PORT: ${OPEND_REST_PORT:-22222}
+      # Optional egress override for hosts that cannot reach the upstream
+      # directly. Leave blank for direct connections; the entrypoint unsets
+      # empty values because the daemon rejects an empty proxy URL.
+      FUTU_UPSTREAM_PROXY: ${FUTU_UPSTREAM_PROXY:-}
+      FUTU_UPSTREAM_CA_FILE: ${FUTU_UPSTREAM_CA_FILE:-}
     volumes:
       - ./examples/futu-opend.toml:/etc/futu-opend/futu-opend.toml:ro
       - ./examples/futu-mcp.toml:/etc/futu-opend/futu-mcp.toml:ro
@@ -21,7 +28,7 @@ services:
       - "33333:33333"
       - "38765:38765"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:22222/health"]
+      test: ["CMD-SHELL", "curl -fsSk \"https://127.0.0.1:$${OPEND_REST_PORT:-22222}/readyz\" || { [ -n \"$${FUTU_MCP_API_KEY:-}\" ] && curl -fsSk -H \"Authorization: Bearer $${FUTU_MCP_API_KEY}\" \"https://127.0.0.1:$${OPEND_REST_PORT:-22222}/readyz\"; }"]
       interval: 30s
       timeout: 3s
       retries: 3
